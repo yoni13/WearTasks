@@ -5,11 +5,7 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,13 +17,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -46,11 +37,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.TextStyle
@@ -60,9 +48,14 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.wear.compose.foundation.requestFocusOnHierarchyActive
-import androidx.wear.compose.foundation.rotary.RotaryScrollableDefaults
-import androidx.wear.compose.foundation.rotary.rotaryScrollable
+import androidx.wear.compose.foundation.lazy.TransformingLazyColumn
+import androidx.wear.compose.foundation.lazy.items
+import androidx.wear.compose.foundation.lazy.rememberTransformingLazyColumnState
+import androidx.wear.compose.material3.Button
+import androidx.wear.compose.material3.ButtonDefaults
+import androidx.wear.compose.material3.CheckboxButton
+import androidx.wear.compose.material3.CheckboxButtonDefaults
+import androidx.wear.compose.material3.CompactButton
 import androidx.wear.compose.material3.MaterialTheme
 import androidx.wear.compose.material3.Text
 import java.time.LocalDate
@@ -136,9 +129,7 @@ private fun TasksScreen(
     onAddTask: (String?) -> Unit,
     onToggleTask: (GoogleTask) -> Unit,
 ) {
-    val listState = rememberLazyListState()
-    val focusRequester = remember { FocusRequester() }
-    val rotaryBehavior = RotaryScrollableDefaults.behavior(listState)
+    val listState = rememberTransformingLazyColumnState()
     val configuration = LocalConfiguration.current
     val isRound = configuration.isScreenRound
     val locale = remember(configuration) { Locale.getDefault() }
@@ -159,12 +150,6 @@ private fun TasksScreen(
 
     LaunchedEffect(state.selectedTaskListId) {
         listState.scrollToItem(0)
-    }
-
-    LaunchedEffect(state.isSignedIn, showAddField, state.tasks.size) {
-        if (state.isSignedIn && !showAddField) {
-            focusRequester.requestFocus()
-        }
     }
 
     LaunchedEffect(state.isShowingCompleted) {
@@ -215,16 +200,9 @@ private fun TasksScreen(
                 )
             },
         ) {
-            LazyColumn(
+            TransformingLazyColumn(
                 state = listState,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .requestFocusOnHierarchyActive()
-                    .rotaryScrollable(
-                        behavior = rotaryBehavior,
-                        focusRequester = focusRequester,
-                        overscrollEffect = null,
-                    ),
+                modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(
                     start = if (isRound) 24.dp else 16.dp,
                     top = if (isRound) 16.dp else 12.dp,
@@ -311,7 +289,7 @@ private fun LoginScreen(
             fontWeight = FontWeight.Bold,
         )
         Spacer(Modifier.height(12.dp))
-        ActionPill(
+        PrimaryActionButton(
             text = if (isAuthorizing) "Opening Google..." else "Login with Google",
             enabled = !isAuthorizing,
             colors = colors,
@@ -338,20 +316,17 @@ private fun AddTaskArea(
         modifier = Modifier.fillMaxWidth(),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Box(
-            modifier = Modifier
-                .width(82.dp)
-                .height(44.dp)
-                .clip(RoundedCornerShape(28.dp))
-                .background(colors.primary)
-                .clickable(enabled = !isLoading) {
-                    if (showField) onSubmit() else onShowField()
-                },
-            contentAlignment = Alignment.Center,
+        Button(
+            onClick = { if (showField) onSubmit() else onShowField() },
+            enabled = !isLoading,
+            modifier = Modifier.width(82.dp),
+            colors = ButtonDefaults.buttonColors(
+                containerColor = colors.primary,
+                contentColor = colors.onPrimary,
+            ),
         ) {
             Text(
                 text = "+",
-                color = colors.onPrimary,
                 fontSize = 26.sp,
                 fontWeight = FontWeight.Medium,
             )
@@ -394,7 +369,7 @@ private fun AddTaskArea(
                     },
                 )
                 Spacer(Modifier.width(8.dp))
-                MiniPill("Add", colors, enabled = !isLoading, onClick = onSubmit)
+                SecondaryActionButton("Add", colors, enabled = !isLoading, onClick = onSubmit)
             }
         }
     }
@@ -415,126 +390,62 @@ private fun TaskRow(
             .fillMaxWidth(),
         contentAlignment = if (isSubtask) Alignment.CenterEnd else Alignment.Center,
     ) {
-        Row(
+        CheckboxButton(
+            checked = isCompleted,
+            onCheckedChange = { onClick() },
+            enabled = !isUpdating,
             modifier = Modifier
                 .fillMaxWidth(if (isSubtask) 0.86f else 1f)
-                .heightIn(min = if (isSubtask) 42.dp else 54.dp)
-                .clip(RoundedCornerShape(if (isSubtask) 21.dp else 27.dp))
-                .background(
-                    when {
-                        isCompleted -> colors.completedSurface
-                        isSubtask -> colors.subtaskSurface
-                        else -> colors.surface
-                    },
-                )
-                .clickable(enabled = !isUpdating, onClick = onClick)
-                .padding(
-                    start = if (isSubtask) 13.dp else 18.dp,
-                    end = if (isSubtask) 14.dp else 18.dp,
-                    top = if (isSubtask) 7.dp else 9.dp,
-                    bottom = if (isSubtask) 7.dp else 9.dp,
-                ),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            CompletionCircle(
-                isCompleted = isCompleted,
-                isSubtask = isSubtask,
-                colors = colors,
-            )
-            Spacer(Modifier.width(if (isSubtask) 8.dp else 10.dp))
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.Center,
-            ) {
-                BasicText(
-                    text = title,
-                    style = TextStyle(
-                        color = if (isCompleted) colors.onSurfaceVariant else colors.onSurface,
-                        fontSize = if (isSubtask) 11.sp else 13.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        textDecoration = if (isCompleted) {
-                            TextDecoration.LineThrough
-                        } else {
-                            TextDecoration.None
-                        },
-                    ),
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                subtitle?.let { text ->
-                    Spacer(Modifier.height(1.dp))
-                    BasicText(
+                .heightIn(min = if (isSubtask) 42.dp else 54.dp),
+            colors = CheckboxButtonDefaults.checkboxButtonColors(
+                checkedContainerColor = colors.completedSurface,
+                checkedContentColor = colors.onSurfaceVariant,
+                checkedSecondaryContentColor = colors.onSurfaceVariant,
+                checkedBoxColor = colors.primary,
+                checkedCheckmarkColor = colors.onPrimary,
+                uncheckedContainerColor = if (isSubtask) colors.subtaskSurface else colors.surface,
+                uncheckedContentColor = colors.onSurface,
+                uncheckedSecondaryContentColor = colors.primary,
+                uncheckedBoxColor = colors.primary,
+                disabledCheckedContainerColor = colors.completedSurface,
+                disabledCheckedContentColor = colors.onSurfaceVariant,
+                disabledUncheckedContainerColor = if (isSubtask) colors.subtaskSurface else colors.surface,
+                disabledUncheckedContentColor = colors.onSurfaceVariant,
+            ),
+            contentPadding = PaddingValues(
+                start = if (isSubtask) 13.dp else 18.dp,
+                top = if (isSubtask) 7.dp else 9.dp,
+                end = if (isSubtask) 13.dp else 18.dp,
+                bottom = if (isSubtask) 7.dp else 9.dp,
+            ),
+            secondaryLabel = subtitle?.let { text ->
+                {
+                    Text(
                         text = text,
-                        style = TextStyle(
-                            color = colors.primary,
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.SemiBold,
-                        ),
+                        color = colors.primary,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.SemiBold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
-            }
-        }
-    }
-}
-
-@Composable
-private fun CompletionCircle(
-    isCompleted: Boolean,
-    isSubtask: Boolean,
-    colors: TaskColors,
-) {
-    val strokeWidth = if (isSubtask) 1.5.dp else 2.dp
-    val completionProgress by animateFloatAsState(
-        targetValue = if (isCompleted) 1f else 0f,
-        animationSpec = tween(durationMillis = 160),
-        label = "completionProgress",
-    )
-    Canvas(
-        modifier = Modifier
-            .size(if (isSubtask) 16.dp else 20.dp),
-    ) {
-        val radius = (size.minDimension - strokeWidth.toPx()) / 2f
-        drawCircle(
-            color = colors.primary,
-            radius = radius,
-            style = Stroke(width = strokeWidth.toPx()),
-        )
-
-        if (completionProgress > 0f) {
-            drawCircle(
-                color = colors.primary,
-                radius = radius * completionProgress,
-            )
-
-            val checkProgress = ((completionProgress - 0.35f) / 0.65f).coerceIn(0f, 1f)
-            if (checkProgress > 0f) {
-                val firstEnd = (checkProgress / 0.45f).coerceIn(0f, 1f)
-                val secondEnd = ((checkProgress - 0.45f) / 0.55f).coerceIn(0f, 1f)
-                val p1 = center.copy(x = size.width * 0.30f, y = size.height * 0.53f)
-                val p2 = center.copy(x = size.width * 0.44f, y = size.height * 0.66f)
-                val p3 = center.copy(x = size.width * 0.72f, y = size.height * 0.36f)
-
-                drawLine(
-                    color = colors.onPrimary,
-                    start = p1,
-                    end = p1.lerp(p2, firstEnd),
-                    strokeWidth = strokeWidth.toPx(),
-                    cap = StrokeCap.Round,
+            },
+            label = {
+                Text(
+                    text = title,
+                    color = if (isCompleted) colors.onSurfaceVariant else colors.onSurface,
+                    fontSize = if (isSubtask) 11.sp else 13.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    textDecoration = if (isCompleted) {
+                        TextDecoration.LineThrough
+                    } else {
+                        TextDecoration.None
+                    },
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
                 )
-
-                if (secondEnd > 0f) {
-                    drawLine(
-                        color = colors.onPrimary,
-                        start = p2,
-                        end = p2.lerp(p3, secondEnd),
-                        strokeWidth = strokeWidth.toPx(),
-                        cap = StrokeCap.Round,
-                    )
-                }
-            }
-        }
+            },
+        )
     }
 }
 
@@ -553,35 +464,34 @@ private fun BottomActions(
         horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
     ) {
         if (!isShowingCompleted) {
-            MiniPill(
+            SecondaryActionButton(
                 text = "Completed",
                 colors = colors,
                 enabled = !isLoading,
                 onClick = onShowCompleted,
             )
         }
-        MiniPill("Sign out", colors, onClick = onSignOut)
+        SecondaryActionButton("Sign out", colors, onClick = onSignOut)
     }
 }
 
 @Composable
-private fun ActionPill(
+private fun PrimaryActionButton(
     text: String,
     enabled: Boolean = true,
     colors: TaskColors,
     onClick: () -> Unit,
 ) {
-    Box(
-        modifier = Modifier
-            .clip(RoundedCornerShape(26.dp))
-            .background(colors.primary)
-            .clickable(enabled = enabled, onClick = onClick)
-            .padding(horizontal = 18.dp, vertical = 12.dp),
-        contentAlignment = Alignment.Center,
+    Button(
+        onClick = onClick,
+        enabled = enabled,
+        colors = ButtonDefaults.buttonColors(
+            containerColor = colors.primary,
+            contentColor = colors.onPrimary,
+        ),
     ) {
         Text(
             text = text,
-            color = colors.onPrimary,
             fontSize = 12.sp,
             fontWeight = FontWeight.SemiBold,
             maxLines = 1,
@@ -591,29 +501,29 @@ private fun ActionPill(
 }
 
 @Composable
-private fun MiniPill(
+private fun SecondaryActionButton(
     text: String,
     colors: TaskColors,
     enabled: Boolean = true,
     onClick: () -> Unit,
 ) {
-    Box(
-        modifier = Modifier
-            .clip(RoundedCornerShape(18.dp))
-            .background(colors.surface)
-            .clickable(enabled = enabled, onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 8.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(
-            text = text,
-            color = colors.onSurface,
-            fontSize = 10.sp,
-            fontWeight = FontWeight.SemiBold,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-    }
+    CompactButton(
+        onClick = onClick,
+        enabled = enabled,
+        colors = ButtonDefaults.filledTonalButtonColors(
+            containerColor = colors.surface,
+            contentColor = colors.onSurface,
+        ),
+        label = {
+            Text(
+                text = text,
+                fontSize = 10.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        },
+    )
 }
 
 @Composable
@@ -727,12 +637,3 @@ private fun formatDueDate(due: String, today: LocalDate, locale: Locale): String
         }
     }
 }
-
-private fun androidx.compose.ui.geometry.Offset.lerp(
-    target: androidx.compose.ui.geometry.Offset,
-    fraction: Float,
-): androidx.compose.ui.geometry.Offset =
-    androidx.compose.ui.geometry.Offset(
-        x = x + (target.x - x) * fraction,
-        y = y + (target.y - y) * fraction,
-    )
